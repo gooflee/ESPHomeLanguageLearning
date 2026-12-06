@@ -98,336 +98,523 @@ class CanvasTransform {
       std::vector<int> nodes;
       size_t j = px_pts.size() - 1;
       for (size_t i = 0; i < px_pts.size(); i++) {
-        float yi = px_pts[i].y, yj = px_pts[j].y;
-        float xi = px_pts[i].x, xj = px_pts[j].x;
-        if ((yi < y && yj >= y) || (yj < y && yi >= y)) {
-          nodes.push_back(static_cast<int>( std::lround(xi + (y - yi) / (yj - yi) * (xj - xi)) ));
+        if ((px_pts[i].y < y && px_pts[j].y >= y) || (px_pts[j].y < y && px_pts[i].y >= y)) {
+          nodes.push_back(static_cast<int>(px_pts[i].x + (y - px_pts[i].y) / (px_pts[j].y - px_pts[i].y) * (px_pts[j].x - px_pts[i].x)));
         }
         j = i;
       }
       std::sort(nodes.begin(), nodes.end());
       for (size_t i = 0; i + 1 < nodes.size(); i += 2) {
-        disp->horizontal_line(nodes[i], y, std::max(1, nodes[i + 1] - nodes[i] + 1), color);
+        for (int x = nodes[i]; x <= nodes[i + 1]; x++) {
+          disp->draw_pixel_at(x, y, color);
+        }
       }
     }
   }
 
-  void stroke_ellipse(float cx, float cy, float rx, float ry) const {
-    const int steps = 24;
-    std::vector<Pt> pts;
-    pts.reserve(steps);
-    for (int i = 0; i < steps; i++) {
-      float ang = (2.0f * 3.14159265f * i) / steps;
-      pts.push_back({cx + std::cos(ang) * rx, cy + std::sin(ang) * ry});
-    }
-    poly(pts, true);
-  }
+  void circle(float cx, float cy, float r) const {
+    int px_cx = tx(cx);
+    int px_cy = ty(cy);
+    int px_r = static_cast<int>(std::lround(r * scale));
+    if (px_r < 1) px_r = 1;
+    int px_sw = std::max(1, static_cast<int>(std::floor(radius * 2 + 1)));
 
-  void fill_ellipse(float cx, float cy, float rx, float ry) const {
-    int pcx = tx(cx);
-    int pcy = ty(cy);
-    int prx = std::max(1, static_cast<int>(std::lround(rx * scale)));
-    int pry = std::max(1, static_cast<int>(std::lround(ry * scale)));
-    for (int dy = -pry; dy <= pry; dy++) {
-      float norm_y = static_cast<float>(dy) / static_cast<float>(pry);
-      int dx = static_cast<int>(std::lround(prx * std::sqrt(std::max(0.0f, 1.0f - norm_y * norm_y))));
-      disp->horizontal_line(pcx - dx, pcy + dy, 2 * dx + 1, color);
+    for (int t = 0; t < px_sw; t++) {
+      int cur_r = px_r - px_sw / 2 + t;
+      if (cur_r > 0) {
+        disp->circle(px_cx, px_cy, cur_r, color);
+      }
     }
   }
 };
 
-// Base consonant indices:
-// 0:ㄱ 1:ㄲ 2:ㄴ 3:ㄷ 4:ㄸ 5:ㄹ 6:ㅁ 7:ㅂ 8:ㅃ 9:ㅅ 10:ㅆ 11:ㅇ 12:ㅈ 13:ㅉ 14:ㅊ 15:ㅋ 16:ㅌ 17:ㅍ 18:ㅎ
-inline void draw_base_consonant(const CanvasTransform &ct, int id, float x, float y, float w, float h) {
-  const float xL = x;
-  const float xR = x + w;
-  const float xM = x + w * 0.5f;
-  const float yT = y;
-  const float yB = y + h;
-  const float yM = y + h * 0.5f;
+// -------------------------------------------------------------
+// Hangul Decomposition & Primitive Stroke Renderers
+// -------------------------------------------------------------
+inline void draw_base_consonant(const CanvasTransform &ct, int c_idx, float x, float y, float w, float h) {
+  float r = x + w;
+  float b = y + h;
+  float mx = x + w * 0.5f;
+  float my = y + h * 0.5f;
 
-  switch (id) {
-    case 0: // ㄱ
-      ct.poly({{xL, yT}, {xR, yT}, {xR, yB}});
+  switch (c_idx) {
+    case 0:  // ㄱ
+      ct.line(x, y, r, y);
+      ct.line(r, y, r, b);
       break;
-    case 1: // ㄲ
-      draw_base_consonant(ct, 0, x, y, w * 0.44f, h);
-      draw_base_consonant(ct, 0, x + w * 0.56f, y, w * 0.44f, h);
+    case 1:  // ㄲ
+      ct.line(x, y, mx - 2, y);
+      ct.line(mx - 2, y, mx - 2, b);
+      ct.line(mx + 2, y, r, y);
+      ct.line(r, y, r, b);
       break;
-    case 2: // ㄴ
-      ct.poly({{xL, yT}, {xL, yB}, {xR, yB}});
+    case 2:  // ㄴ
+      ct.line(x, y, x, b);
+      ct.line(x, b, r, b);
       break;
-    case 3: // ㄷ
-      ct.line(xL, yT, xR, yT);
-      ct.poly({{xL, yT}, {xL, yB}, {xR, yB}});
+    case 3:  // ㄷ
+      ct.line(r, y, x, y);
+      ct.line(x, y, x, b);
+      ct.line(x, b, r, b);
       break;
-    case 4: // ㄸ
-      draw_base_consonant(ct, 3, x, y, w * 0.44f, h);
-      draw_base_consonant(ct, 3, x + w * 0.56f, y, w * 0.44f, h);
+    case 4:  // ㄸ
+      ct.line(mx - 2, y, x, y);
+      ct.line(x, y, x, b);
+      ct.line(x, b, mx - 2, b);
+      ct.line(r, y, mx + 2, y);
+      ct.line(mx + 2, y, mx + 2, b);
+      ct.line(mx + 2, b, r, b);
       break;
-    case 5: // ㄹ
-      ct.poly({{xL, yT}, {xR, yT}, {xR, yM}, {xL, yM}, {xL, yB}, {xR, yB}});
+    case 5:  // ㄹ
+      ct.line(x, y, r, y);
+      ct.line(r, y, r, my);
+      ct.line(r, my, x, my);
+      ct.line(x, my, x, b);
+      ct.line(x, b, r, b);
       break;
-    case 6: // ㅁ
-      ct.poly({{xL, yT}, {xR, yT}, {xR, yB}, {xL, yB}}, true);
+    case 6:  // ㅁ
+      ct.line(x, y, r, y);
+      ct.line(r, y, r, b);
+      ct.line(r, b, x, b);
+      ct.line(x, b, x, y);
       break;
-    case 7: // ㅂ
-      ct.line(xL, yT, xL, yB);
-      ct.line(xR, yT, xR, yB);
-      ct.line(xL, yM, xR, yM);
-      ct.line(xL, yB, xR, yB);
+    case 7:  // ㅂ
+      ct.line(x, y, x, b);
+      ct.line(r, y, r, b);
+      ct.line(x, my, r, my);
+      ct.line(x, b, r, b);
       break;
-    case 8: // ㅃ
-      draw_base_consonant(ct, 7, x, y, w * 0.44f, h);
-      draw_base_consonant(ct, 7, x + w * 0.56f, y, w * 0.44f, h);
+    case 8:  // ㅃ
+      ct.line(x, y, x, b);
+      ct.line(mx - 2, y, mx - 2, b);
+      ct.line(x, my, mx - 2, my);
+      ct.line(x, b, mx - 2, b);
+      ct.line(mx + 2, y, mx + 2, b);
+      ct.line(r, y, r, b);
+      ct.line(mx + 2, my, r, my);
+      ct.line(mx + 2, b, r, b);
       break;
-    case 9: // ㅅ
-      ct.line(xM, yT, xL, yB);
-      ct.line(xM * 0.45f + xL * 0.55f, y + h * 0.42f, xR, yB);
+    case 9:  // ㅅ
+      ct.line(mx, y, x, b);
+      ct.line(mx, y, r, b);
       break;
     case 10: // ㅆ
-      draw_base_consonant(ct, 9, x, y, w * 0.46f, h);
-      draw_base_consonant(ct, 9, x + w * 0.54f, y, w * 0.46f, h);
+      ct.line((x + mx) * 0.5f, y, x, b);
+      ct.line((x + mx) * 0.5f, y, mx - 2, b);
+      ct.line((mx + r) * 0.5f, y, mx + 2, b);
+      ct.line((mx + r) * 0.5f, y, r, b);
       break;
     case 11: // ㅇ
-      ct.stroke_ellipse(xM, yM, w * 0.44f, h * 0.44f);
+      ct.circle(mx, my, std::min(w, h) * 0.46f);
       break;
     case 12: // ㅈ
-      ct.line(xL, yT, xR, yT);
-      ct.line(xM, yT, xL, yB);
-      ct.line(xM * 0.5f + xL * 0.5f, y + h * 0.46f, xR, yB);
+      ct.line(x, y, r, y);
+      ct.line(mx, y, x, b);
+      ct.line(mx, y, r, b);
       break;
     case 13: // ㅉ
-      draw_base_consonant(ct, 12, x, y, w * 0.45f, h);
-      draw_base_consonant(ct, 12, x + w * 0.55f, y, w * 0.45f, h);
+      ct.line(x, y, mx - 2, y);
+      ct.line((x + mx - 2) * 0.5f, y, x, b);
+      ct.line((x + mx - 2) * 0.5f, y, mx - 2, b);
+      ct.line(mx + 2, y, r, y);
+      ct.line((mx + 2 + r) * 0.5f, y, mx + 2, b);
+      ct.line((mx + 2 + r) * 0.5f, y, r, b);
       break;
     case 14: // ㅊ
-      ct.line(x + w * 0.28f, yT, x + w * 0.72f, yT);
-      ct.line(xL, y + h * 0.24f, xR, y + h * 0.24f);
-      ct.line(xM, y + h * 0.24f, xL, yB);
-      ct.line(xM * 0.5f + xL * 0.5f, y + h * 0.56f, xR, yB);
+      ct.line(mx - w * 0.2f, y, mx + w * 0.2f, y);
+      ct.line(x, y + h * 0.25f, r, y + h * 0.25f);
+      ct.line(mx, y + h * 0.25f, x, b);
+      ct.line(mx, y + h * 0.25f, r, b);
       break;
     case 15: // ㅋ
-      ct.poly({{xL, yT}, {xR, yT}, {xR, yB}});
-      ct.line(xL, yM, xR, yM);
+      ct.line(x, y, r, y);
+      ct.line(r, y, r, b);
+      ct.line(x, my, r, my);
       break;
     case 16: // ㅌ
-      ct.line(xL, yT, xR, yT);
-      ct.line(xL, yM, xR, yM);
-      ct.poly({{xL, yT}, {xL, yB}, {xR, yB}});
+      ct.line(r, y, x, y);
+      ct.line(x, y, x, b);
+      ct.line(x, my, r, my);
+      ct.line(x, b, r, b);
       break;
     case 17: // ㅍ
-      ct.line(xL, yT, xR, yT);
-      ct.line(x + w * 0.24f, yT, x + w * 0.24f, yB);
-      ct.line(x + w * 0.76f, yT, x + w * 0.76f, yB);
-      ct.line(xL, yB, xR, yB);
+      ct.line(x, y, r, y);
+      ct.line(x + w * 0.28f, y, x + w * 0.28f, b);
+      ct.line(r - w * 0.28f, y, r - w * 0.28f, b);
+      ct.line(x, b, r, b);
       break;
     case 18: // ㅎ
-      ct.line(x + w * 0.3f, yT, x + w * 0.7f, yT);
-      ct.line(xL, y + h * 0.22f, xR, y + h * 0.22f);
-      ct.stroke_ellipse(xM, y + h * 0.64f, w * 0.38f, h * 0.33f);
-      break;
-    default:
+      ct.line(mx - w * 0.2f, y, mx + w * 0.2f, y);
+      ct.line(x, y + h * 0.28f, r, y + h * 0.28f);
+      ct.circle(mx, y + h * 0.68f, std::min(w * 0.45f, h * 0.32f));
       break;
   }
 }
 
-// Vertical vowel helper in box (x, y, w, h)
-// jung indices: 0:ㅏ 1:ㅐ 2:ㅑ 3:ㅒ 4:ㅓ 5:ㅔ 6:ㅕ 7:ㅖ 20:ㅣ
-inline void draw_vertical_vowel(const CanvasTransform &ct, int jung, float x, float y, float w, float h) {
-  const float yT = y;
-  const float yB = y + h;
-  const float yM = y + h * 0.5f;
-  const float y1 = y + h * 0.36f;
-  const float y2 = y + h * 0.64f;
+inline void draw_vowel(const CanvasTransform &ct, int v_idx, float x, float y, float w, float h) {
+  float r = x + w;
+  float b = y + h;
+  float mx = x + w * 0.5f;
+  float my = y + h * 0.5f;
 
-  switch (jung) {
-    case 0: // ㅏ
-      ct.line(x + w * 0.25f, yT, x + w * 0.25f, yB);
-      ct.line(x + w * 0.25f, yM, x + w * 0.9f, yM);
+  switch (v_idx) {
+    case 0:  // ㅏ
+      ct.line(mx, y, mx, b);
+      ct.line(mx, my, r, my);
       break;
-    case 1: // ㅐ
-      ct.line(x + w * 0.15f, yT, x + w * 0.15f, yB);
-      ct.line(x + w * 0.15f, yM, x + w * 0.58f, yM);
-      ct.line(x + w * 0.82f, yT, x + w * 0.82f, yB);
+    case 1:  // ㅐ
+      ct.line(x + w * 0.35f, y, x + w * 0.35f, b);
+      ct.line(x + w * 0.35f, my, r, my);
+      ct.line(r, y, r, b);
       break;
-    case 2: // ㅑ
-      ct.line(x + w * 0.25f, yT, x + w * 0.25f, yB);
-      ct.line(x + w * 0.25f, y1, x + w * 0.9f, y1);
-      ct.line(x + w * 0.25f, y2, x + w * 0.9f, y2);
+    case 2:  // ㅑ
+      ct.line(mx, y, mx, b);
+      ct.line(mx, y + h * 0.35f, r, y + h * 0.35f);
+      ct.line(mx, y + h * 0.65f, r, y + h * 0.65f);
       break;
-    case 3: // ㅒ
-      ct.line(x + w * 0.15f, yT, x + w * 0.15f, yB);
-      ct.line(x + w * 0.15f, y1, x + w * 0.58f, y1);
-      ct.line(x + w * 0.15f, y2, x + w * 0.58f, y2);
-      ct.line(x + w * 0.82f, yT, x + w * 0.82f, yB);
+    case 3:  // ㅒ
+      ct.line(x + w * 0.35f, y, x + w * 0.35f, b);
+      ct.line(x + w * 0.35f, y + h * 0.35f, r, y + h * 0.35f);
+      ct.line(x + w * 0.35f, y + h * 0.65f, r, y + h * 0.65f);
+      ct.line(r, y, r, b);
       break;
-    case 4: // ㅓ
-      ct.line(x + w * 0.75f, yT, x + w * 0.75f, yB);
-      ct.line(x + w * 0.1f, yM, x + w * 0.75f, yM);
+    case 4:  // ㅓ
+      ct.line(mx, y, mx, b);
+      ct.line(x, my, mx, my);
       break;
-    case 5: // ㅔ
-      ct.line(x + w * 0.08f, yM, x + w * 0.48f, yM);
-      ct.line(x + w * 0.48f, yT, x + w * 0.48f, yB);
-      ct.line(x + w * 0.85f, yT, x + w * 0.85f, yB);
+    case 5:  // ㅔ
+      ct.line(x + w * 0.25f, my, mx, my);
+      ct.line(mx, y, mx, b);
+      ct.line(r, y, r, b);
       break;
-    case 6: // ㅕ
-      ct.line(x + w * 0.75f, yT, x + w * 0.75f, yB);
-      ct.line(x + w * 0.1f, y1, x + w * 0.75f, y1);
-      ct.line(x + w * 0.1f, y2, x + w * 0.75f, y2);
+    case 6:  // ㅕ
+      ct.line(mx, y, mx, b);
+      ct.line(x, y + h * 0.35f, mx, y + h * 0.35f);
+      ct.line(x, y + h * 0.65f, mx, y + h * 0.65f);
       break;
-    case 7: // ㅖ
-      ct.line(x + w * 0.08f, y1, x + w * 0.48f, y1);
-      ct.line(x + w * 0.08f, y2, x + w * 0.48f, y2);
-      ct.line(x + w * 0.48f, yT, x + w * 0.48f, yB);
-      ct.line(x + w * 0.85f, yT, x + w * 0.85f, yB);
+    case 7:  // ㅖ
+      ct.line(x + w * 0.25f, y + h * 0.35f, mx, y + h * 0.35f);
+      ct.line(x + w * 0.25f, y + h * 0.65f, mx, y + h * 0.65f);
+      ct.line(mx, y, mx, b);
+      ct.line(r, y, r, b);
       break;
-    case 20: // ㅣ
-      ct.line(x + w * 0.5f, yT, x + w * 0.5f, yB);
+    case 8:  // ㅗ
+      ct.line(x, b, r, b);
+      ct.line(mx, y, mx, b);
       break;
-    default:
+    case 9:  // ㅘ
+      ct.line(x, b - h * 0.15f, mx + w * 0.2f, b - h * 0.15f);
+      ct.line((x + mx) * 0.5f, my, (x + mx) * 0.5f, b - h * 0.15f);
+      ct.line(r, y, r, b);
+      ct.line(r, my, r + w * 0.35f, my);
       break;
-  }
-}
-
-// Horizontal vowel helper in box (x, y, w, h)
-// jung indices: 8:ㅗ 12:ㅛ 13:ㅜ 17:ㅠ 18:ㅡ
-inline void draw_horizontal_vowel(const CanvasTransform &ct, int jung, float x, float y, float w, float h) {
-  const float xL = x;
-  const float xR = x + w;
-  const float xM = x + w * 0.5f;
-  const float x1 = x + w * 0.35f;
-  const float x2 = x + w * 0.65f;
-  const float yT = y;
-  const float yB = y + h;
-  const float yM = y + h * 0.5f;
-
-  switch (jung) {
-    case 8: // ㅗ
-      ct.line(xL, yB, xR, yB);
-      ct.line(xM, yT, xM, yB);
+    case 10: // ㅙ
+      ct.line(x, b - h * 0.15f, mx + w * 0.1f, b - h * 0.15f);
+      ct.line((x + mx) * 0.5f, my, (x + mx) * 0.5f, b - h * 0.15f);
+      ct.line(mx + w * 0.2f, y, mx + w * 0.2f, b);
+      ct.line(mx + w * 0.2f, my, r, my);
+      ct.line(r, y, r, b);
+      break;
+    case 11: // ㅚ
+      ct.line(x, b, mx + w * 0.2f, b);
+      ct.line((x + mx) * 0.5f, my, (x + mx) * 0.5f, b);
+      ct.line(r, y, r, b);
       break;
     case 12: // ㅛ
-      ct.line(xL, yB, xR, yB);
-      ct.line(x1, yT, x1, yB);
-      ct.line(x2, yT, x2, yB);
+      ct.line(x, b, r, b);
+      ct.line(x + w * 0.35f, y, x + w * 0.35f, b);
+      ct.line(r - w * 0.35f, y, r - w * 0.35f, b);
       break;
     case 13: // ㅜ
-      ct.line(xL, yT, xR, yT);
-      ct.line(xM, yT, xM, yB);
+      ct.line(x, y, r, y);
+      ct.line(mx, y, mx, b);
+      break;
+    case 14: // ㅝ
+      ct.line(x, y + h * 0.15f, mx + w * 0.2f, y + h * 0.15f);
+      ct.line((x + mx) * 0.5f, y + h * 0.15f, (x + mx) * 0.5f, b);
+      ct.line(r, y, r, b);
+      ct.line(mx + w * 0.2f, my, r, my);
+      break;
+    case 15: // ㅞ
+      ct.line(x, y + h * 0.15f, mx + w * 0.1f, y + h * 0.15f);
+      ct.line((x + mx) * 0.5f, y + h * 0.15f, (x + mx) * 0.5f, b);
+      ct.line(mx + w * 0.2f, my, r, my);
+      ct.line(mx + w * 0.2f, y, mx + w * 0.2f, b);
+      ct.line(r, y, r, b);
+      break;
+    case 16: // ㅟ
+      ct.line(x, y + h * 0.15f, mx + w * 0.2f, y + h * 0.15f);
+      ct.line((x + mx) * 0.5f, y + h * 0.15f, (x + mx) * 0.5f, b);
+      ct.line(r, y, r, b);
       break;
     case 17: // ㅠ
-      ct.line(xL, yT, xR, yT);
-      ct.line(x1, yT, x1, yB);
-      ct.line(x2, yT, x2, yB);
+      ct.line(x, y, r, y);
+      ct.line(x + w * 0.35f, y, x + w * 0.35f, b);
+      ct.line(r - w * 0.35f, y, r - w * 0.35f, b);
       break;
     case 18: // ㅡ
-      ct.line(xL, yM, xR, yM);
+      ct.line(x, my, r, my);
       break;
-    default:
+    case 19: // ㅢ
+      ct.line(x, b - h * 0.2f, mx + w * 0.2f, b - h * 0.2f);
+      ct.line(r, y, r, b);
+      break;
+    case 20: // ㅣ
+      ct.line(mx, y, mx, b);
       break;
   }
 }
 
-// Mixed vowel helper: draws horizontal part in hBox and vertical part in vBox
-// jung indices: 9:ㅘ 10:ㅙ 11:ㅚ 14:ㅝ 15:ㅞ 16:ㅟ 19:ㅢ
-inline void draw_mixed_vowel(const CanvasTransform &ct, int jung,
-                             float hx, float hy, float hw, float hh,
-                             float vx, float vy, float vw, float vh) {
-  switch (jung) {
-    case 9: // ㅘ = ㅗ + ㅏ
-      draw_horizontal_vowel(ct, 8, hx, hy, hw, hh);
-      draw_vertical_vowel(ct, 0, vx, vy, vw, vh);
-      break;
-    case 10: // ㅙ = ㅗ + ㅐ
-      draw_horizontal_vowel(ct, 8, hx, hy, hw, hh);
-      draw_vertical_vowel(ct, 1, vx, vy, vw, vh);
-      break;
-    case 11: // ㅚ = ㅗ + ㅣ
-      draw_horizontal_vowel(ct, 8, hx, hy, hw, hh);
-      draw_vertical_vowel(ct, 20, vx, vy, vw, vh);
-      break;
-    case 14: // ㅝ = ㅜ + ㅓ
-      draw_horizontal_vowel(ct, 13, hx, hy, hw, hh);
-      draw_vertical_vowel(ct, 4, vx, vy, vw, vh);
-      break;
-    case 15: // ㅞ = ㅜ + ㅔ
-      draw_horizontal_vowel(ct, 13, hx, hy, hw, hh);
-      draw_vertical_vowel(ct, 5, vx, vy, vw, vh);
-      break;
-    case 16: // ㅟ = ㅜ + ㅣ
-      draw_horizontal_vowel(ct, 13, hx, hy, hw, hh);
-      draw_vertical_vowel(ct, 20, vx, vy, vw, vh);
-      break;
-    case 19: // ㅢ = ㅡ + ㅣ
-      draw_horizontal_vowel(ct, 18, hx, hy, hw, hh);
-      draw_vertical_vowel(ct, 20, vx, vy, vw, vh);
-      break;
-    default:
-      break;
-  }
+// -------------------------------------------------------------
+// Syllable Decomposition Layout
+// -------------------------------------------------------------
+inline bool is_vertical_vowel(int v) {
+  return (v == 0 || v == 1 || v == 2 || v == 3 || v == 4 || v == 5 || v == 6 || v == 7 || v == 20);
+}
+inline bool is_horizontal_vowel(int v) {
+  return (v == 8 || v == 12 || v == 13 || v == 17 || v == 18);
 }
 
 inline void draw_jongseong(const CanvasTransform &ct, int jong, float x, float y, float w, float h) {
-  static const int JONG_LEFT[28] = {
-      -1, 0, 1, 0, 2, 2, 2, 3, 5, 5, 5, 5, 5, 5, 5, 5, 6, 7, 7, 9, 10, 11, 12, 14, 15, 16, 17, 18};
-  static const int JONG_RIGHT[28] = {
-      -1, -1, -1, 9, -1, 12, 18, -1, -1, 0, 6, 7, 9, 16, 17, 18, -1, -1, 9, -1, -1, -1, -1, -1, -1, -1, -1, -1};
-
-  if (jong <= 0 || jong >= 28) return;
-  int left_id = JONG_LEFT[jong];
-  int right_id = JONG_RIGHT[jong];
-  if (right_id == -1) {
-    draw_base_consonant(ct, left_id, x, y, w, h);
-  } else {
-    draw_base_consonant(ct, left_id, x, y, w * 0.45f, h);
-    draw_base_consonant(ct, right_id, x + w * 0.55f, y, w * 0.45f, h);
+  if (jong <= 0) return;
+  switch (jong) {
+    case 1: draw_base_consonant(ct, 0, x, y, w, h); break;  // ㄱ
+    case 2: draw_base_consonant(ct, 1, x, y, w, h); break;  // ㄲ
+    case 3: // ㄳ
+      draw_base_consonant(ct, 0, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 9, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 4: draw_base_consonant(ct, 2, x, y, w, h); break;  // ㄴ
+    case 5: // ㄵ
+      draw_base_consonant(ct, 2, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 12, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 6: // ㄶ
+      draw_base_consonant(ct, 2, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 18, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 7: draw_base_consonant(ct, 3, x, y, w, h); break;  // ㄷ
+    case 8: draw_base_consonant(ct, 5, x, y, w, h); break;  // ㄹ
+    case 9: // ㄺ
+      draw_base_consonant(ct, 5, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 0, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 10: // ㄻ
+      draw_base_consonant(ct, 5, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 6, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 11: // ㄼ
+      draw_base_consonant(ct, 5, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 7, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 12: // ㄽ
+      draw_base_consonant(ct, 5, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 9, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 13: // ㄾ
+      draw_base_consonant(ct, 5, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 16, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 14: // ㄿ
+      draw_base_consonant(ct, 5, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 17, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 15: // ㅀ
+      draw_base_consonant(ct, 5, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 18, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 16: draw_base_consonant(ct, 6, x, y, w, h); break;  // ㅁ
+    case 17: draw_base_consonant(ct, 7, x, y, w, h); break;  // ㅂ
+    case 18: // ㅄ
+      draw_base_consonant(ct, 7, x, y, w * 0.48f, h);
+      draw_base_consonant(ct, 9, x + w * 0.52f, y, w * 0.48f, h);
+      break;
+    case 19: draw_base_consonant(ct, 9, x, y, w, h); break;  // ㅅ
+    case 20: draw_base_consonant(ct, 10, x, y, w, h); break; // ㅆ
+    case 21: draw_base_consonant(ct, 11, x, y, w, h); break; // ㅇ
+    case 22: draw_base_consonant(ct, 12, x, y, w, h); break; // ㅈ
+    case 23: draw_base_consonant(ct, 14, x, y, w, h); break; // ㅊ
+    case 24: draw_base_consonant(ct, 15, x, y, w, h); break; // ㅋ
+    case 25: draw_base_consonant(ct, 16, x, y, w, h); break; // ㅌ
+    case 26: draw_base_consonant(ct, 17, x, y, w, h); break; // ㅍ
+    case 27: draw_base_consonant(ct, 18, x, y, w, h); break; // ㅎ
   }
 }
 
-inline bool is_vertical_vowel(int jung) { return jung <= 7 || jung == 20; }
-inline bool is_horizontal_vowel(int jung) {
-  return jung == 8 || jung == 12 || jung == 13 || jung == 17 || jung == 18;
-}
+inline void draw_hangul_syllable(const CanvasTransform &ct, uint32_t unicode_val, float ox, float oy) {
+  if (unicode_val < 0xAC00 || unicode_val > 0xD7A3) return;
+  uint32_t s_index = unicode_val - 0xAC00;
+  int l_idx = s_index / 588;
+  int v_idx = (s_index % 588) / 28;
+  int t_idx = s_index % 28;
 
-inline void draw_hangul_syllable(const CanvasTransform &ct, uint32_t code, float ox, float oy) {
-  int idx = static_cast<int>(code - 0xAC00);
-  int jong = idx % 28;
-  int jung = (idx / 28) % 21;
-  int cho = idx / (28 * 21);
+  bool has_t = (t_idx > 0);
 
-  if (is_vertical_vowel(jung)) {
-    if (jong == 0) {
-      draw_base_consonant(ct, cho, ox + 10, oy + 18, 36, 62);
-      draw_vertical_vowel(ct, jung, ox + 52, oy + 12, 36, 76);
+  if (is_vertical_vowel(v_idx)) {
+    if (!has_t) {
+      draw_base_consonant(ct, l_idx, ox + 8.0f, oy + 12.0f, 44.0f, 76.0f);
+      draw_vowel(ct, v_idx, ox + 56.0f, oy + 6.0f, 36.0f, 88.0f);
     } else {
-      draw_base_consonant(ct, cho, ox + 10, oy + 12, 36, 40);
-      draw_vertical_vowel(ct, jung, ox + 52, oy + 10, 36, 46);
-      draw_jongseong(ct, jong, ox + 18, oy + 62, 64, 28);
+      draw_base_consonant(ct, l_idx, ox + 8.0f, oy + 8.0f, 44.0f, 48.0f);
+      draw_vowel(ct, v_idx, ox + 56.0f, oy + 6.0f, 36.0f, 54.0f);
+      draw_jongseong(ct, t_idx, ox + 14.0f, oy + 62.0f, 72.0f, 32.0f);
     }
-  } else if (is_horizontal_vowel(jung)) {
-    if (jong == 0) {
-      draw_base_consonant(ct, cho, ox + 20, oy + 12, 60, 40);
-      draw_horizontal_vowel(ct, jung, ox + 10, oy + 60, 80, 26);
+  } else if (is_horizontal_vowel(v_idx)) {
+    if (!has_t) {
+      draw_base_consonant(ct, l_idx, ox + 18.0f, oy + 8.0f, 64.0f, 42.0f);
+      draw_vowel(ct, v_idx, ox + 12.0f, oy + 54.0f, 76.0f, 38.0f);
     } else {
-      draw_base_consonant(ct, cho, ox + 22, oy + 10, 56, 28);
-      draw_horizontal_vowel(ct, jung, ox + 12, oy + 44, 76, 15);
-      draw_jongseong(ct, jong, ox + 20, oy + 65, 60, 25);
+      draw_base_consonant(ct, l_idx, ox + 18.0f, oy + 6.0f, 64.0f, 34.0f);
+      draw_vowel(ct, v_idx, ox + 12.0f, oy + 42.0f, 76.0f, 26.0f);
+      draw_jongseong(ct, t_idx, ox + 16.0f, oy + 70.0f, 68.0f, 26.0f);
     }
   } else {
-    if (jong == 0) {
-      draw_base_consonant(ct, cho, ox + 10, oy + 12, 36, 36);
-      draw_mixed_vowel(ct, jung, ox + 8, oy + 54, 42, 24, ox + 54, oy + 12, 34, 76);
+    // Compound vowel (ㅘ, ㅙ, ㅚ, ㅝ, ㅞ, ㅟ, ㅢ)
+    if (!has_t) {
+      draw_base_consonant(ct, l_idx, ox + 10.0f, oy + 8.0f, 42.0f, 42.0f);
+      draw_vowel(ct, v_idx, ox + 8.0f, oy + 48.0f, 84.0f, 46.0f);
     } else {
-      draw_base_consonant(ct, cho, ox + 10, oy + 10, 36, 26);
-      draw_mixed_vowel(ct, jung, ox + 8, oy + 41, 42, 15, ox + 54, oy + 10, 34, 48);
-      draw_jongseong(ct, jong, ox + 18, oy + 64, 64, 26);
+      draw_base_consonant(ct, l_idx, ox + 10.0f, oy + 6.0f, 42.0f, 36.0f);
+      draw_vowel(ct, v_idx, ox + 8.0f, oy + 42.0f, 84.0f, 34.0f);
+      draw_jongseong(ct, t_idx, ox + 16.0f, oy + 74.0f, 68.0f, 24.0f);
     }
   }
 }
 
-inline int compat_consonant_to_base(uint32_t code) {
-  switch (code) {
+// -------------------------------------------------------------
+// Digits & Basic Punctuation
+// -------------------------------------------------------------
+inline void draw_digit_or_symbol(const CanvasTransform &ct, uint32_t cp, float ox, float oy) {
+  float l = ox + 18.0f, r = ox + 68.0f, t = oy + 12.0f, b = oy + 88.0f;
+  float mx = ox + 43.0f, my = oy + 50.0f;
+
+  switch (cp) {
+    case '0':
+      ct.poly({{l + 8, t}, {r - 8, t}, {r, t + 12}, {r, b - 12}, {r - 8, b}, {l + 8, b}, {l, b - 12}, {l, t + 12}}, true);
+      break;
+    case '1':
+      ct.line(mx - 8, t + 12, mx, t);
+      ct.line(mx, t, mx, b);
+      ct.line(mx - 14, b, mx + 14, b);
+      break;
+    case '2':
+      ct.poly({{l, t + 12}, {l + 8, t}, {r - 8, t}, {r, t + 12}, {l, b}, {r, b}});
+      break;
+    case '3':
+      ct.poly({{l, t}, {r, t}, {mx + 4, my}, {r, my + 8}, {r, b - 8}, {r - 8, b}, {l, b}});
+      break;
+    case '4':
+      ct.line(r - 10, t, l, my + 10);
+      ct.line(l, my + 10, r, my + 10);
+      ct.line(r - 10, t, r - 10, b);
+      break;
+    case '5':
+      ct.poly({{r, t}, {l, t}, {l, my}, {r - 8, my}, {r, my + 8}, {r, b - 8}, {r - 8, b}, {l, b}});
+      break;
+    case '6':
+      ct.poly({{r - 8, t}, {l + 8, t + 20}, {l, my}, {l, b - 12}, {l + 8, b}, {r - 8, b}, {r, b - 12}, {r, my + 8}, {r - 8, my}, {l, my}});
+      break;
+    case '7':
+      ct.poly({{l, t}, {r, t}, {mx - 4, b}});
+      break;
+    case '8':
+      ct.poly({{mx, t}, {r - 4, t + 6}, {r - 4, my - 6}, {mx, my}, {r, my + 8}, {r, b - 8}, {mx, b}, {l, b - 8}, {l, my + 8}, {mx, my}, {l + 4, my - 6}, {l + 4, t + 6}}, true);
+      break;
+    case '9':
+      ct.poly({{r, my}, {r - 8, my}, {l, my - 8}, {l, t + 12}, {l + 8, t}, {r - 8, t}, {r, t + 12}, {r, b - 12}, {r - 8, b}, {l + 8, b - 8}});
+      break;
+    case '.':
+      ct.fill_poly({{mx - 4, b - 8}, {mx + 4, b - 8}, {mx + 4, b}, {mx - 4, b}});
+      break;
+    case ',':
+      ct.poly({{mx + 2, b - 8}, {mx + 2, b}, {mx - 4, b + 6}});
+      break;
+    case ':':
+      ct.fill_poly({{mx - 4, my - 16}, {mx + 4, my - 16}, {mx + 4, my - 8}, {mx - 4, my - 8}});
+      ct.fill_poly({{mx - 4, my + 12}, {mx + 4, my + 12}, {mx + 4, my + 20}, {mx - 4, my + 20}});
+      break;
+    case '?':
+      ct.poly({{l + 6, t + 10}, {l + 12, t}, {r - 12, t}, {r, t + 12}, {mx + 6, my}, {mx, my + 14}, {mx, my + 22}});
+      ct.fill_poly({{mx - 4, b - 8}, {mx + 4, b - 8}, {mx + 4, b}, {mx - 4, b}});
+      break;
+    case '!':
+      ct.line(mx, t, mx, b - 16);
+      ct.fill_poly({{mx - 4, b - 8}, {mx + 4, b - 8}, {mx + 4, b}, {mx - 4, b}});
+      break;
+    case '/':
+      ct.line(l + 4, b, r - 4, t);
+      break;
+    case '-':
+      ct.line(l + 4, my, r - 4, my);
+      break;
+    case '+':
+      ct.line(l + 6, my, r - 6, my);
+      ct.line(mx, my - (r - l) * 0.4f, mx, my + (r - l) * 0.4f);
+      break;
+    case '%':
+      ct.line(r - 6, t + 4, l + 6, b - 4);
+      ct.circle(l + 14, t + 16, 7.0f);
+      ct.circle(r - 14, b - 16, 7.0f);
+      break;
+    case '(':
+      ct.poly({{r - 12, t}, {l + 8, my}, {r - 12, b}});
+      break;
+    case ')':
+      ct.poly({{l + 12, t}, {r - 8, my}, {l + 12, b}});
+      break;
+    case '[':
+      ct.poly({{r - 10, t}, {l + 8, t}, {l + 8, b}, {r - 10, b}});
+      break;
+    case ']':
+      ct.poly({{l + 10, t}, {r - 8, t}, {r - 8, b}, {l + 10, b}});
+      break;
+    case 0x2605: // ★
+    case 0x25C6: {
+      std::vector<Pt> star;
+      for (int i = 0; i < 10; i++) {
+        float angle = -1.570796f + i * 0.6283185f;
+        float dist = (i % 2 == 0) ? 28.0f : 12.0f;
+        star.push_back({mx + std::cos(angle) * dist, my + std::sin(angle) * dist});
+      }
+      ct.fill_poly(star);
+      break;
+    }
+    case 0x2606: { // ☆
+      std::vector<Pt> star;
+      for (int i = 0; i < 10; i++) {
+        float angle = -1.570796f + i * 0.6283185f;
+        float dist = (i % 2 == 0) ? 28.0f : 12.0f;
+        star.push_back({mx + std::cos(angle) * dist, my + std::sin(angle) * dist});
+      }
+      ct.poly(star, true);
+      break;
+    }
+    case 0x25C0: // ◀
+      ct.fill_poly({{r - 6, t + 6}, {l + 6, my}, {r - 6, b - 6}});
+      break;
+    case 0x25B6: // ▶
+      ct.fill_poly({{l + 6, t + 6}, {r - 6, my}, {l + 6, b - 6}});
+      break;
+    case 0x25B2: // ▲
+      ct.fill_poly({{mx, t + 6}, {r - 6, b - 6}, {l + 6, b - 6}});
+      break;
+    case 0x25BC: // ▼
+      ct.fill_poly({{l + 6, t + 6}, {r - 6, t + 6}, {mx, b - 6}});
+      break;
+    case 0x25CF: // ●
+      ct.circle(mx, my, 22.0f);
+      for (int rad = 1; rad <= 21; rad++) {
+        ct.circle(mx, my, static_cast<float>(rad));
+      }
+      break;
+  }
+}
+
+// -------------------------------------------------------------
+// Standalone Jamo Support (U+3131..U+3163)
+// -------------------------------------------------------------
+inline int compat_consonant_to_base(uint32_t cp) {
+  switch (cp) {
     case 0x3131: return 0;  // ㄱ
     case 0x3132: return 1;  // ㄲ
     case 0x3134: return 2;  // ㄴ
@@ -451,200 +638,25 @@ inline int compat_consonant_to_base(uint32_t code) {
   }
 }
 
-inline void draw_digit_or_symbol(const CanvasTransform &ct, uint32_t code, float ox, float oy) {
-  switch (code) {
-    case '.':
-      ct.fill_ellipse(ox + 28, oy + 82, 5.5f, 5.5f);
-      break;
-    case ',':
-      ct.poly({{ox + 30, oy + 78}, {ox + 28, oy + 88}, {ox + 22, oy + 94}});
-      break;
-    case '?':
-      ct.poly({{ox + 26, oy + 28},
-               {ox + 34, oy + 16},
-               {ox + 64, oy + 16},
-               {ox + 72, oy + 28},
-               {ox + 72, oy + 40},
-               {ox + 48, oy + 52},
-               {ox + 48, oy + 65}});
-      ct.fill_ellipse(ox + 48, oy + 82, 5.0f, 5.0f);
-      break;
-    case '!':
-      ct.line(ox + 48, oy + 16, ox + 48, oy + 64);
-      ct.fill_ellipse(ox + 48, oy + 82, 5.0f, 5.0f);
-      break;
-    case '/':
-      ct.line(ox + 68, oy + 16, ox + 26, oy + 84);
-      break;
-    case '%':
-      ct.line(ox + 72, oy + 18, ox + 24, oy + 82);
-      ct.stroke_ellipse(ox + 30, oy + 30, 10.0f, 10.0f);
-      ct.stroke_ellipse(ox + 66, oy + 70, 10.0f, 10.0f);
-      break;
-    case '+':
-      ct.line(ox + 48, oy + 24, ox + 48, oy + 76);
-      ct.line(ox + 22, oy + 50, ox + 74, oy + 50);
-      break;
-    case '-':
-      ct.line(ox + 22, oy + 50, ox + 74, oy + 50);
-      break;
-    case '~':
-      ct.poly({{ox + 16, oy + 54}, {ox + 34, oy + 42}, {ox + 62, oy + 58}, {ox + 80, oy + 46}});
-      break;
-    case ':':
-      ct.fill_ellipse(ox + 36, oy + 36, 5.0f, 5.0f);
-      ct.fill_ellipse(ox + 36, oy + 68, 5.0f, 5.0f);
-      break;
-    case '(':
-      ct.poly({{ox + 58, oy + 14}, {ox + 38, oy + 34}, {ox + 38, oy + 66}, {ox + 58, oy + 86}});
-      break;
-    case ')':
-      ct.poly({{ox + 34, oy + 14}, {ox + 54, oy + 34}, {ox + 54, oy + 66}, {ox + 34, oy + 86}});
-      break;
-    case '[':
-      ct.poly({{ox + 60, oy + 14}, {ox + 34, oy + 14}, {ox + 34, oy + 86}, {ox + 60, oy + 86}});
-      break;
-    case ']':
-      ct.poly({{ox + 32, oy + 14}, {ox + 58, oy + 14}, {ox + 58, oy + 86}, {ox + 32, oy + 86}});
-      break;
-    case 0x2605: // ★
-    case 0x2606: // ☆
-    {
-      float cx = ox + 50;
-      float cy = oy + 50;
-      float rOut = 38;
-      float rIn = 16;
-      std::vector<Pt> pts;
-      for (int i = 0; i < 10; i++) {
-        float ang = -3.14159265f / 2.0f + (i * 3.14159265f) / 5.0f;
-        float r = (i % 2 == 0) ? rOut : rIn;
-        pts.push_back({cx + std::cos(ang) * r, cy + std::sin(ang) * r});
-      }
-      if (code == 0x2605) {
-        ct.fill_poly(pts);
-      } else {
-        ct.poly(pts, true);
-      }
-      break;
-    }
-    case 0x25C0: // ◀
-      ct.fill_poly({{ox + 72, oy + 20}, {ox + 22, oy + 50}, {ox + 72, oy + 80}});
-      break;
-    case 0x25B6: // ▶
-      ct.fill_poly({{ox + 26, oy + 20}, {ox + 76, oy + 50}, {ox + 26, oy + 80}});
-      break;
-    case 0x25B2: // ▲
-      ct.fill_poly({{ox + 50, oy + 22}, {ox + 20, oy + 76}, {ox + 80, oy + 76}});
-      break;
-    case 0x25BC: // ▼
-      ct.fill_poly({{ox + 20, oy + 24}, {ox + 80, oy + 24}, {ox + 50, oy + 78}});
-      break;
-    case 0x25CF: // ●
-      ct.fill_ellipse(ox + 50, oy + 50, 26, 26);
-      break;
-    case '0':
-      ct.stroke_ellipse(ox + 38, oy + 50, 22, 34);
-      break;
-    case '1':
-      ct.poly({{ox + 24, oy + 28}, {ox + 40, oy + 16}, {ox + 40, oy + 84}});
-      ct.line(ox + 22, oy + 84, ox + 58, oy + 84);
-      break;
-    case '2':
-      ct.poly({{ox + 18, oy + 30},
-               {ox + 28, oy + 16},
-               {ox + 50, oy + 16},
-               {ox + 60, oy + 28},
-               {ox + 60, oy + 42},
-               {ox + 18, oy + 84},
-               {ox + 62, oy + 84}});
-      break;
-    case '3':
-      ct.poly({{ox + 18, oy + 22},
-               {ox + 30, oy + 16},
-               {ox + 52, oy + 16},
-               {ox + 60, oy + 28},
-               {ox + 50, oy + 48},
-               {ox + 32, oy + 48}});
-      ct.poly({{ox + 50, oy + 48},
-               {ox + 62, oy + 62},
-               {ox + 52, oy + 84},
-               {ox + 28, oy + 84},
-               {ox + 18, oy + 76}});
-      break;
-    case '4':
-      ct.poly({{ox + 48, oy + 84}, {ox + 48, oy + 16}, {ox + 16, oy + 62}, {ox + 64, oy + 62}});
-      break;
-    case '5':
-      ct.poly({{ox + 58, oy + 16},
-               {ox + 20, oy + 16},
-               {ox + 20, oy + 46},
-               {ox + 48, oy + 46},
-               {ox + 60, oy + 58},
-               {ox + 58, oy + 74},
-               {ox + 46, oy + 84},
-               {ox + 20, oy + 82}});
-      break;
-    case '6':
-      ct.poly({{ox + 54, oy + 20},
-               {ox + 34, oy + 16},
-               {ox + 18, oy + 36},
-               {ox + 18, oy + 70},
-               {ox + 30, oy + 84},
-               {ox + 50, oy + 84},
-               {ox + 60, oy + 70},
-               {ox + 58, oy + 54},
-               {ox + 44, oy + 46},
-               {ox + 18, oy + 52}});
-      break;
-    case '7':
-      ct.poly({{ox + 16, oy + 18}, {ox + 60, oy + 18}, {ox + 30, oy + 84}});
-      break;
-    case '8':
-      ct.stroke_ellipse(ox + 38, oy + 32, 18, 16);
-      ct.stroke_ellipse(ox + 38, oy + 66, 21, 18);
-      break;
-    case '9':
-      ct.poly({{ox + 58, oy + 46},
-               {ox + 34, oy + 52},
-               {ox + 18, oy + 42},
-               {ox + 18, oy + 26},
-               {ox + 32, oy + 16},
-               {ox + 50, oy + 16},
-               {ox + 60, oy + 30},
-               {ox + 58, oy + 68},
-               {ox + 42, oy + 84},
-               {ox + 22, oy + 80}});
-      break;
-    default:
-      break;
-  }
-}
-
-// Decode UTF-8 string into Unicode code points
-inline std::vector<uint32_t> utf8_to_codepoints(const std::string &text) {
+inline std::vector<uint32_t> utf8_to_codepoints(const std::string &str) {
   std::vector<uint32_t> cps;
   size_t i = 0;
-  while (i < text.size()) {
-    uint8_t c = static_cast<uint8_t>(text[i]);
+  while (i < str.size()) {
+    uint8_t c = static_cast<uint8_t>(str[i]);
     if (c < 0x80) {
       cps.push_back(c);
       i += 1;
-    } else if ((c & 0xE0) == 0xC0 && i + 1 < text.size()) {
-      uint32_t cp = ((c & 0x1F) << 6) | (static_cast<uint8_t>(text[i + 1]) & 0x3F);
-      cps.push_back(cp);
+    } else if ((c & 0xE0) == 0xC0 && i + 1 < str.size()) {
+      cps.push_back(((c & 0x1F) << 6) | (static_cast<uint8_t>(str[i + 1]) & 0x3F));
       i += 2;
-    } else if ((c & 0xF0) == 0xE0 && i + 2 < text.size()) {
-      uint32_t cp = ((c & 0x0F) << 12) |
-                    ((static_cast<uint8_t>(text[i + 1]) & 0x3F) << 6) |
-                    (static_cast<uint8_t>(text[i + 2]) & 0x3F);
-      cps.push_back(cp);
+    } else if ((c & 0xF0) == 0xE0 && i + 2 < str.size()) {
+      cps.push_back(((c & 0x0F) << 12) | ((static_cast<uint8_t>(str[i + 1]) & 0x3F) << 6) |
+                    (static_cast<uint8_t>(str[i + 2]) & 0x3F));
       i += 3;
-    } else if ((c & 0xF8) == 0xF0 && i + 3 < text.size()) {
-      uint32_t cp = ((c & 0x07) << 18) |
-                    ((static_cast<uint8_t>(text[i + 1]) & 0x3F) << 12) |
-                    ((static_cast<uint8_t>(text[i + 2]) & 0x3F) << 6) |
-                    (static_cast<uint8_t>(text[i + 3]) & 0x3F);
-      cps.push_back(cp);
+    } else if ((c & 0xF8) == 0xF0 && i + 3 < str.size()) {
+      cps.push_back(((c & 0x07) << 18) | ((static_cast<uint8_t>(str[i + 1]) & 0x3F) << 12) |
+                    ((static_cast<uint8_t>(str[i + 2]) & 0x3F) << 6) |
+                    (static_cast<uint8_t>(str[i + 3]) & 0x3F));
       i += 4;
     } else {
       i += 1;
@@ -703,7 +715,6 @@ inline void draw_hangul_line(esphome::display::Display &it, int x, int y, const 
 
 inline std::vector<std::string> wrap_korean_sentence(const std::string &sentence, size_t max_chars_per_line) {
   std::vector<std::string> lines;
-  // Split by whitespace
   std::vector<std::string> words;
   size_t i = 0;
   while (i < sentence.size()) {
@@ -740,32 +751,46 @@ inline std::vector<std::string> wrap_korean_sentence(const std::string &sentence
   return lines;
 }
 
+// Auto-scaling Korean Sentence Renderer (supports short, medium, and 100+ char sentences)
 inline void draw_hangul_sentence_centered(esphome::display::Display &it, int center_x, int center_y,
                                           const std::string &sentence, esphome::Color color) {
   size_t len = utf8_to_codepoints(sentence).size();
   size_t max_chars = 11;
   float cell_size = 54.0f;
   float stroke_width = 9.0f;
+  int gap = 18;
 
-  if (len <= 10) {
+  if (len <= 12) {
     max_chars = 10;
     cell_size = 58.0f;
     stroke_width = 9.2f;
-  } else if (len <= 20) {
-    max_chars = 11;
-    cell_size = 50.0f;
+    gap = 20;
+  } else if (len <= 25) {
+    max_chars = 12;
+    cell_size = 48.0f;
     stroke_width = 8.8f;
+    gap = 18;
+  } else if (len <= 45) {
+    max_chars = 15;
+    cell_size = 40.0f;
+    stroke_width = 8.0f;
+    gap = 14;
+  } else if (len <= 75) {
+    max_chars = 19;
+    cell_size = 32.0f;
+    stroke_width = 7.0f;
+    gap = 12;
   } else {
-    max_chars = 13;
-    cell_size = 44.0f;
-    stroke_width = 8.5f;
+    max_chars = 24;
+    cell_size = 26.0f;
+    stroke_width = 6.0f;
+    gap = 9;
   }
 
   auto lines = wrap_korean_sentence(sentence, max_chars);
   if (lines.empty()) return;
 
   int line_height = static_cast<int>(std::lround(cell_size));
-  int gap = 20;
   int total_h = static_cast<int>(lines.size()) * line_height + (static_cast<int>(lines.size()) - 1) * gap;
   int cur_y = center_y - total_h / 2;
 

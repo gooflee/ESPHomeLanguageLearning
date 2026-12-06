@@ -1,6 +1,7 @@
 # ============================================================================
-# Korean Sentence Reader (ESPHome — Seeed Studio reTerminal Sticky)
-# 100% Offline • MicroSD Card (/Korean_sentences.txt) • Pure Hangul Vector UI
+# Korean & Japanese Language Learning Reader (ESPHome — Seeed Studio reTerminal Sticky)
+# 100% Offline • MicroSD Card (/Korean_sentences.txt & /Japanese_sentences.txt)
+# Alternating Dual-Language Display • Pure Hangul Vector UI & OpenFont Noto Sans JP
 # Capacitive Touch (GT911) • Battery Fuel Gauge (BQ27220) • Buzzer Feedback
 # ============================================================================
 
@@ -9,7 +10,10 @@ esphome:
   friendly_name: "Sticky Korean Sentence Reader"
   includes:
     - include/default_sentences.h
+    - include/default_japanese_sentences.h
     - include/hangul_canvas.h
+    - include/korean_canvas.h
+    - include/japanese_canvas.h
     - include/sd_sentences.h
   on_boot:
     - priority: 600
@@ -89,6 +93,56 @@ i2c:
       number: GPIO3
       ignore_strapping_warning: true
     frequency: 100kHz
+
+# OpenFont Noto Sans KR (Korean Canvas) & Noto Sans JP (Japanese Canvas) - Bold 700
+font:
+  - file: "data/NotoSansKR-Bold.ttf"
+    id: font_korean_card
+    size: 40
+    bpp: 1
+    glyphs: !include include/korean_glyphs.yaml
+
+  - file: "data/NotoSansKR-Bold.ttf"
+    id: font_korean_card_small
+    size: 28
+    bpp: 1
+    glyphs: !include include/korean_glyphs.yaml
+
+  - file: "data/NotoSansKR-Bold.ttf"
+    id: font_korean_ui
+    size: 20
+    bpp: 1
+    glyphs: !include include/korean_ui_glyphs.yaml
+
+  - file: "data/NotoSansJP-Bold.ttf"
+    id: font_japanese_card
+    size: 40
+    bpp: 1
+    glyphs: !include include/japanese_glyphs.yaml
+
+  - file: "data/NotoSansJP-Bold.ttf"
+    id: font_japanese_card_small
+    size: 28
+    bpp: 1
+    glyphs: !include include/japanese_glyphs.yaml
+
+  - file: "data/NotoSansJP-Bold.ttf"
+    id: font_japanese_ui
+    size: 20
+    bpp: 1
+    glyphs: !include include/japanese_ui_glyphs.yaml
+
+  - file: "data/NotoSansJP-Bold.ttf"
+    id: font_japanese_furigana
+    size: 16
+    bpp: 1
+    glyphs: !include include/japanese_furigana_glyphs.yaml
+
+  - file: "data/NotoSansJP-Bold.ttf"
+    id: font_japanese_furigana_small
+    size: 14
+    bpp: 1
+    glyphs: !include include/japanese_furigana_glyphs.yaml
 
 # Critical Hardware Power, Charger, SD, and Buzzer Outputs
 output:
@@ -230,7 +284,7 @@ binary_sensor:
 
   - platform: gpio
     id: btn_ai
-    name: "Sticky AI Button (Toggle Review Mark)"
+    name: "Sticky AI Button (Wake=Furigana, Awake=Toggle Review Mark)"
     pin:
       number: GPIO4
       allow_other_uses: true
@@ -240,8 +294,12 @@ binary_sensor:
         pullup: true
     on_press:
       then:
-        - script.execute: feedback_click
-        - script.execute: action_toggle_mark
+        - if:
+            condition:
+              lambda: 'return esphome::millis() > 1500;'
+            then:
+              - script.execute: feedback_click
+              - script.execute: action_toggle_mark
 
   - platform: gpio
     id: btn_up
@@ -254,22 +312,30 @@ binary_sensor:
         input: true
         pullup: true
     on_multi_click:
-      # Double-Press UP: Toggle between Normal Mode (전체 모드) and Review Mode (★ 복습)
+      # Double-Press UP: Toggle between Normal Mode and Review Mode (★ 복습 / ★ 復習)
       - timing:
           - ON for at most 500ms
           - OFF for at most 350ms
           - ON for at most 500ms
           - OFF for at least 100ms
         then:
-          - script.execute: feedback_click
-          - script.execute: action_toggle_mode
+          - if:
+              condition:
+                lambda: 'return esphome::millis() > 1500;'
+              then:
+                - script.execute: feedback_click
+                - script.execute: action_toggle_mode
       # Single-Press UP: Step backward to previous sentence in history
       - timing:
           - ON for at most 600ms
           - OFF for at least 360ms
         then:
-          - script.execute: feedback_click
-          - script.execute: action_prev_sentence
+          - if:
+              condition:
+                lambda: 'return esphome::millis() > 1500;'
+              then:
+                - script.execute: feedback_click
+                - script.execute: action_prev_sentence
 
   - platform: gpio
     id: btn_down
@@ -289,20 +355,25 @@ binary_sensor:
           - ON for at most 500ms
           - OFF for at least 100ms
         then:
-          - script.execute: feedback_click
-          - script.execute: action_toggle_mark
-      # Single-Press DOWN: Pick and display a new random Korean sentence
+          - if:
+              condition:
+                lambda: 'return esphome::millis() > 1500;'
+              then:
+                - script.execute: feedback_click
+                - script.execute: action_toggle_mark
+      # Single-Press DOWN: Pick and display a new alternating random sentence
       - timing:
           - ON for at most 600ms
           - OFF for at least 360ms
         then:
-          - script.execute: feedback_click
-          - script.execute: action_next_sentence
+          - if:
+              condition:
+                lambda: 'return esphome::millis() > 1500;'
+              then:
+                - script.execute: feedback_click
+                - script.execute: action_next_sentence
 
 # 10-Minute Automatic Random Sentence Advance (600 seconds)
-# NOTE: startup_delay: 10min prevents ESPHome's PollingComponent scheduler from
-# firing an extra random poll 0..5s after boot/deep-sleep wakeup (which caused
-# a second card to be selected right after on_boot and collided with epaper_spi).
 interval:
   - interval: 10min
     startup_delay: 10min
@@ -382,4 +453,7 @@ display:
     update_interval: never
     lambda: |-
       sticky_korean::app().update_battery_from_i2c(id(i2c_sensor));
-      sticky_korean::app().render(it);
+      sticky_korean::app().render(it,
+          id(font_korean_card), id(font_korean_card_small), id(font_korean_ui),
+          id(font_japanese_card), id(font_japanese_card_small), id(font_japanese_ui),
+          id(font_japanese_furigana), id(font_japanese_furigana_small));
